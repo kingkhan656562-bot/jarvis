@@ -174,27 +174,14 @@ class WakeWordService : Service() {
         super.onCreate()
         instance = this
         createChannel()
+        VoiceSession.prepare(applicationContext)
     }
 
     private fun newManager() = WakeWordManager(
         applicationContext,
-        onDetected = { _ ->
-            wakeSeq.incrementAndGet()
-            playWakeCue(applicationContext)
-            AssistInbox.surfaceForWake(applicationContext)
-            onDetected?.invoke()
-        },
-        // Arrives once the command after its detection has ended (or the engine stops), for
-        // the wake that detection counted — one detection at a time, both on the main thread.
-        onClip = { audio, speech ->
-            offerPreRoll(
-                PreRoll(
-                    wakeSeq.get(),
-                    android.util.Base64.encodeToString(pcm16Wav(audio, 16_000), android.util.Base64.NO_WRAP),
-                    speech,
-                ),
-            )
-        },
+        onDetected = { _ -> playWakeCue(applicationContext) },
+        // Handled natively (VoiceSession), so it works on any screen with the WebView asleep.
+        onClip = { audio, inSession -> VoiceSession.hear(applicationContext, audio, inSession) },
     )
 
     private fun scheduleRecycle() {
@@ -319,6 +306,7 @@ class WakeWordService : Service() {
         recycleHandler.removeCallbacks(recycleRunnable)
         manager?.release()
         manager = null
+        VoiceSession.release()
         if (instance === this) instance = null
         super.onDestroy()
     }

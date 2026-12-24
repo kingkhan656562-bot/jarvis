@@ -38,7 +38,12 @@ class PreRollRing(private val capacity: Int) {
  * pre-roll, so one clip holds "Hey Jarvis" and the command (one transcription, which also
  * serves as the wake check). Ends on a pause after speech, no speech at all, or a ceiling.
  */
-class CommandCapture(seed: ShortArray, private val sampleRate: Int) {
+class CommandCapture(
+    seed: ShortArray,
+    private val sampleRate: Int,
+    /** A line in an active session: speech has already begun, and a short pause ends it. */
+    val inSession: Boolean = false,
+) {
     companion object {
         /** The model fires before "Jarvis" has ended; loud audio this soon is its tail. */
         const val GRACE_MS = 300L
@@ -70,7 +75,7 @@ class CommandCapture(seed: ShortArray, private val sampleRate: Int) {
     private var resumed = false // the speaker went on after a pause: LONG_SILENCE_MS ends it
 
     /** Whether anything past the wake word sounded like speech. */
-    var speech = false
+    var speech = inSession
         private set
 
     /** Add the next chunk; true once the command is over. */
@@ -89,7 +94,7 @@ class CommandCapture(seed: ShortArray, private val sampleRate: Int) {
             lastLoudMs = ms
             speech = true
         }
-        val silence = if (resumed) LONG_SILENCE_MS else SILENCE_MS
+        val silence = if (inSession) 800L else if (resumed) LONG_SILENCE_MS else SILENCE_MS
         return ms >= MAX_MS || size == buf.size ||
             if (speech) ms - lastLoudMs >= silence else ms >= NO_SPEECH_MS
     }

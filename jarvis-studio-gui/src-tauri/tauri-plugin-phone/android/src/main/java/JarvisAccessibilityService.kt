@@ -605,6 +605,24 @@ class JarvisAccessibilityService : AccessibilityService() {
         return null
     }
 
+    /** One quick swipe for a voice "scroll": the next (or previous) reel or page. */
+    fun flick(next: Boolean) {
+        if (isDeviceLocked()) return
+        val dm = resources.displayMetrics
+        val x = dm.widthPixels / 2f
+        val low = dm.heightPixels * 0.75f
+        val high = dm.heightPixels * 0.25f
+        val path = Path().apply {
+            moveTo(x, if (next) low else high)
+            lineTo(x, if (next) high else low)
+        }
+        dispatchGesture(
+            GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 180)).build(),
+            null,
+            null,
+        )
+    }
+
     fun scrollDir(direction: String, done: (ActionReceipt) -> Unit) {
         if (isDeviceLocked()) {
             return done(ActionReceipt(false, "The phone is locked; task suspended until unlock.", "device_locked", screenGeneration.get()))

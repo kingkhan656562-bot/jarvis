@@ -99,6 +99,20 @@ class WakeWordManager(
         noise.hold()
     }
 
+    private var loudRun = 0
+
+    /** In an active session two loud chunks start a line, keeping the last half second. */
+    @Synchronized
+    private fun maybeBeginLine(loud: Boolean) {
+        loudRun = if (loud) loudRun + 1 else 0
+        if (capture != null || loudRun < 2 || System.currentTimeMillis() < VoiceSession.deafUntil) return
+        loudRun = 0
+        val all = ring.snapshot()
+        val seed = all.copyOfRange(maxOf(0, all.size - SAMPLE_RATE / 2), all.size)
+        capture = CommandCapture(seed, SAMPLE_RATE, inSession = true)
+        noise.hold()
+    }
+
     /** Feed the capture; the finished one once its command is over (or [force]d by stop). */
     @Synchronized
     private fun advanceCapture(chunk: ShortArray?, loud: Boolean, force: Boolean): CommandCapture? {
@@ -150,7 +164,11 @@ class WakeWordManager(
                             val now = System.currentTimeMillis()
                             val loud = noise.loud(chunk)
                             advanceCapture(chunk, loud, force = false)?.let { c ->
-                                withContext(Dispatchers.Main) { onClip(c.audio(), c.speech) }
+                                withContext(Dispatchers.Main) { onClip(c.audio(), c.inSession) }
+                            }
+                            if (VoiceSession.active) {
+                                maybeBeginLine(loud)
+                                return@collect
                             }
                             val score = try {
                                 p.predictWakeWord(FloatArray(chunk.size) { chunk[it] / 32768f })
@@ -214,7 +232,7 @@ class WakeWordManager(
     fun stop() {
         // Stopped mid-command (the toggle, a recycle): hand over what was heard rather than
         // lose it with the loop.
-        advanceCapture(null, loud = false, force = true)?.let { onClip(it.audio(), it.speech) }
+        advanceCapture(null, loud = false, force = true)?.let { onClip(it.audio(), it.inSession) }
         val j = job
         val p = processor
         val r = runner
