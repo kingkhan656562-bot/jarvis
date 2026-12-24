@@ -191,7 +191,9 @@ export function useMemorySync({
           // About a minute before Android pauses this WebView: hand the phone the
           // keyless model plan its background calls use (MASTERPLAN F1), then arm
           // tonight's job on it.
-          if (night.native) {
+          // Always, not only for the overnight job: a voice session's phone tasks
+          // (VoiceSession.kt) run on this plan too.
+          {
             const place = await briefingPlace(
               cfg,
               wantsBriefing(),
@@ -199,7 +201,7 @@ export function useMemorySync({
               () => ({ temp: tempUnit().param, wind: windUnit().param }),
             );
             const plan = await syncModelPlan(cfg, place, benchFromNative);
-            await armOvernight(memoryRef.current, plan?.usable ?? 0, night.armed);
+            if (night.native) await armOvernight(memoryRef.current, plan?.usable ?? 0, night.armed);
           }
           return;
         }
