@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +38,7 @@ sealed class SessionCommand {
                 "|(?:हे|है|हाय|हेलो|ओके)[\\s,.!-]*(?:जार्विस|जारविस))",
             RegexOption.IGNORE_CASE,
         )
+        private val NAME = Regex("^\\W*(?:jarvis|jervis|javis)\\b", RegexOption.IGNORE_CASE)
         private val OFF = Regex("(?:code|कोड|কোড)[\\s-]*(?:10|ten|टेन|১০|টেন)")
         private val STOP = Regex("stop|ruko|ruk jao|bas|cancel|रुको|बस")
         private val NEXT = Regex(
@@ -53,7 +55,8 @@ sealed class SessionCommand {
 
         /** The command after "Hey Jarvis", "" for the name alone, null when it wasn't said. */
         fun afterWake(text: String): String? {
-            val last = WAKE.findAll(text).lastOrNull() ?: return null
+            // The on-device model already heard the phrase, so a leading bare name is enough.
+            val last = WAKE.findAll(text).lastOrNull() ?: NAME.find(text) ?: return null
             return text.substring(last.range.last + 1).trim(' ', ',', '.', '!', '?', ':', ';', '-', '।')
         }
 
@@ -130,7 +133,8 @@ object VoiceSession {
                     handle(app, transcribe(app, audio), inSession)
                 } catch (e: Exception) {
                     Log.w(TAG, "command failed: ${e.message}")
-                    if (!inSession) fail()
+                    show(app, "Jarvis error: ${e.message}")
+                    fail()
                 }
             }
         }
@@ -141,12 +145,14 @@ object VoiceSession {
             if (!active) return
             SessionCommand.afterWake(heard) ?: heard
         } else {
-            val after = SessionCommand.afterWake(heard) ?: return
+            val after = SessionCommand.afterWake(heard)
+                ?: return show(ctx, "Suna: \"$heard\" (Hey Jarvis nahi mila)")
             active = true
             acknowledged = false
             if (after.isEmpty()) return say("Yes Boss")
             after
         }
+        show(ctx, "Suna: $line")
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         // The words that woke JARVIS were meant for it, whatever is playing.
         val command = SessionCommand.parse(line, inSession && audio.isMusicActive)
@@ -160,7 +166,8 @@ object VoiceSession {
             acknowledged = true
             say("Okay Boss")
         }
-        val svc = JarvisAccessibilityService.instance ?: return fail()
+        val svc = JarvisAccessibilityService.instance
+            ?: return fail(ctx, "Accessibility band hai. Settings mein Jarvis on karo.")
         when (command) {
             SessionCommand.Next -> onMain { svc.flick(true) }
             SessionCommand.Previous -> onMain { svc.flick(false) }
@@ -175,8 +182,9 @@ object VoiceSession {
 
     private suspend fun startTask(ctx: Context, goal: String) {
         val routes = ModelPlan.routes(ctx).map { it.second }
-        if (routes.isEmpty() || NativeOperator.isRunning() || WorkflowRunner.isRunning() || DemoRecorder.active) {
-            return fail()
+        if (routes.isEmpty()) return fail(ctx, "AI model set nahi. Jarvis ek baar kholo, phir Home dabao.")
+        if (NativeOperator.isRunning() || WorkflowRunner.isRunning() || DemoRecorder.active) {
+            return fail(ctx, "Pichla kaam chal raha hai. 'stop' bolo.")
         }
         val dao = AutonomyTaskDatabase.get(ctx).tasks()
         val id = "voice-" + UUID.randomUUID().toString().replace("-", "").take(24)
@@ -234,6 +242,9 @@ object VoiceSession {
                     )
                     field("model", "whisper-large-v3-turbo")
                     field("temperature", "0")
+                    // Latin letters: the commands are matched as English or Hinglish.
+                    field("language", "en")
+                    field("prompt", "Jarvis, ek voice command hai.")
                     out.write(
                         ("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"c.wav\"\r\n" +
                             "Content-Type: audio/wav\r\n\r\n").toByteArray(),
@@ -258,6 +269,16 @@ object VoiceSession {
     }
 
     private fun fail() = tone(ToneGenerator.TONE_PROP_NACK)
+
+    private fun fail(ctx: Context, why: String) {
+        show(ctx, why)
+        fail()
+    }
+
+    /** What was heard, or why nothing happened, on whatever screen is showing. */
+    private fun show(ctx: Context, text: String) = onMain {
+        Toast.makeText(ctx, text.take(120), Toast.LENGTH_SHORT).show()
+    }
 
     private fun tone(kind: Int) {
         try {
