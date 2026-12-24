@@ -20,6 +20,7 @@ import {
   transcribe,
 } from "../../brain/platform/stt";
 import { syncWakeWord } from "../../brain/platform/wakeword";
+import { YES_BOSS, OKAY_BOSS, isCode10 } from "../../brain/platform/bossPhrases";
 import { BargeInWatch } from "../../brain/platform/bargeIn";
 import { saveStored } from "./storage";
 import { BUSY_WARNING, SPEECH_STOP_WAIT_MS } from "./shared";
@@ -255,6 +256,17 @@ export function useVoice({
         setStatus((cur) => (cur === "thinking" ? "idle" : cur));
         return;
       }
+      // "CODE 10": turn the wake word off. It comes back on from Settings ▸ Voice.
+      if (isCode10(text)) {
+        await speak(OKAY_BOSS);
+        setStored((prev) => {
+          const next = { ...prev, wakeWord: false };
+          saveStored(next);
+          return next;
+        });
+        setStatus("idle");
+        return;
+      }
       voiceMarksRef.current = heard;
       // Appends the user bubble + asks the brain.
       await sendMessage(text, undefined, undefined, false, {
@@ -266,7 +278,7 @@ export function useVoice({
         },
       });
     },
-    [startListen, sendMessage, setStatus, voiceMarksRef],
+    [startListen, sendMessage, setStatus, voiceMarksRef, speak, setStored],
   );
 
   // Stop recording, transcribe, and send the recognised text as a turn. `end`: how the
@@ -564,7 +576,10 @@ export function useVoice({
             // so a command that stops on a joiner listens on for the rest (sendHeard).
             onCommand: (text, heard) => {
               setWakeTriggered((n) => n + 1);
-              void wakeHandlersRef.current?.sendHeard(text, heard, true);
+              void (async () => {
+                if (!isCode10(text)) await speak(OKAY_BOSS);
+                await wakeHandlersRef.current?.sendHeard(text, heard, true);
+              })();
             },
             onError: (msg) => pushWarning(`Wake word: ${msg}`),
             onFatal: (msg) => pushWarning(`“Hey Jarvis” stopped: ${msg}`),
@@ -574,7 +589,11 @@ export function useVoice({
                 OPEN_PERMISSIONS,
               ),
             // "Hey Jarvis" and a pause: open the mic for the command, as a tap would.
-            onWakeOnly: () => void wakeHandlersRef.current?.startListen({ autoSend: true }),
+            onWakeOnly: () =>
+              void (async () => {
+                await speak(YES_BOSS);
+                await wakeHandlersRef.current?.startListen({ autoSend: true });
+              })(),
           }
         : null;
     syncWakeWord(wanted);
@@ -589,6 +608,7 @@ export function useVoice({
     listenStartingRef,
     wakeCaptureRef,
     setStatus,
+    speak,
   ]);
 
   return {

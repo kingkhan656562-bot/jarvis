@@ -1573,6 +1573,9 @@ internal const val SYSTEM_PROMPT =
         "- To find a setting, option, song, contact or item, use the app's search (set_text on its Search " +
         "field or button, then enter) instead of browsing menus you'd have to guess through — in an app " +
         "you don't know, search first. open_app always lands on the app's main screen.\n" +
+        "- Messaging a person is the exception: open the app's messages list and pick their chat there, " +
+        "scrolling if needed; don't search. Send only to a chat whose name or username clearly matches " +
+        "the one in the goal. Not found, or more than one match: ask or fail. Never message anyone else.\n" +
         "- Only when a choice is truly the user's (which of two people, items or times) and the screen and " +
         "goal can't settle it, ask: {\"do\":\"ask\",\"question\":\"Which Priya?\",\"options\":[\"Priya Shah\",\"Priya Rao\"]} " +
         "(2 or 3 short options, at most twice a task; the answer comes back as a step). Never ask to confirm a " +

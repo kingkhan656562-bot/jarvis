@@ -362,7 +362,7 @@ export const PHONE_CONTROL_TOOLS: ToolDef[] = [
       ),
       stay_in_app: bool(
         "true when the user wants to END UP in that app — media playing, a chat or " +
-          "page left open to look at — and nothing else in the request comes after it. " +
+          "page left open to look at, or only asks to open or go to an app — and nothing else comes after it. " +
           "Omit or false when they want something found, checked or done and reported " +
           "back, or when another step follows: JARVIS then returns to the front and " +
           "tells them the result.",
