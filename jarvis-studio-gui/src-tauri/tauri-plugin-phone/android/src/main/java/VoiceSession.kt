@@ -51,6 +51,13 @@ sealed class SessionCommand {
         private val BACK = Regex("(?:go )?back|peeche(?: jao)?|wapas(?: jao)?|पीछे|वापस")
         private val HOME = Regex("(?:go )?home|home screen|होम")
         private val OPEN = Regex("(?:open (.+)|(.+?) (?:kholo|khol do|open karo|open kar do|खोलो))")
+        /** A free task needs one of these, so that nearby talk never drives the phone. */
+        private val ACTION = Regex(
+            "(?<![\\p{L}])(?:open|send|message|massage|msg|sms|whatsapp|call|dial|search|play|pause|like|comment|" +
+                "share|post|story|selfie|photo|camera|set|alarm|timer|turn|switch|type|write|reply|follow|" +
+                "kholo|khol|bhejo|bhej|likho|chalao|chala|lagao|laga|dhundo|band karo|chalu karo|on karo|off karo|" +
+                "खोलो|भेजो|भेज|मैसेज|कॉल|लगाओ|चलाओ|लिखो)(?![\\p{L}])",
+        )
         /** What a recogniser invents out of noise. */
         private val NOISE = setOf("thank you", "thanks", "thanks for watching", "you", "bye", "okay boss", "yes boss")
 
@@ -81,7 +88,7 @@ sealed class SessionCommand {
                     when {
                         app.isNotEmpty() && app.split(' ').size <= 3 -> Open(app)
                         mediaPlaying && !named -> Ignore
-                        t.split(Regex("\\s+")).size >= 2 -> Task(text.trim())
+                        t.split(Regex("\\s+")).size >= 2 && (named || ACTION.containsMatchIn(t)) -> Task(text.trim())
                         else -> Ignore
                     }
                 }

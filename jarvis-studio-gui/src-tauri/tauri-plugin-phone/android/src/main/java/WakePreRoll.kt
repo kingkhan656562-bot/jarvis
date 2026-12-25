@@ -96,7 +96,7 @@ class CommandCapture(
             lastLoudMs = ms
             speech = true
         }
-        val silence = if (inSession) 600L else if (resumed) LONG_SILENCE_MS else SILENCE_MS
+        val silence = if (inSession) 1_200L else if (resumed) LONG_SILENCE_MS else SILENCE_MS
         return ms >= maxMs || size == buf.size ||
             if (speech) ms - lastLoudMs >= silence else ms >= NO_SPEECH_MS
     }
