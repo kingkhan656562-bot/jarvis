@@ -12,6 +12,7 @@ import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,11 +61,12 @@ sealed class SessionCommand {
             return text.substring(last.range.last + 1).trim(' ', ',', '.', '!', '?', ':', ';', '-', '।')
         }
 
-        /** [mediaPlaying]: the phone's own video is in the microphone too, so only the
-         *  fixed short commands count, never a free task. */
+        /** [mediaPlaying]: the phone's own video is in the microphone too, so a free task
+         *  counts only when the line starts with "Jarvis". */
         fun parse(text: String, mediaPlaying: Boolean): SessionCommand {
-            val t = text.trim().trim('.', '!', '?', ',', '।').lowercase()
-                .removePrefix("jarvis").trim(' ', ',')
+            val said = text.trim().trim('.', '!', '?', ',', '।').lowercase()
+            val named = said.startsWith("jarvis")
+            val t = said.removePrefix("jarvis").trim(' ', ',', '.')
             return when {
                 t.isEmpty() || t in NOISE -> Ignore
                 OFF.matches(t) -> Off
@@ -73,12 +75,12 @@ sealed class SessionCommand {
                 NEXT.matches(t) -> Next
                 BACK.matches(t) -> Back
                 HOME.matches(t) -> Home
-                mediaPlaying -> Ignore
                 else -> {
                     val open = OPEN.matchEntire(t)
                     val app = open?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }.orEmpty()
                     when {
                         app.isNotEmpty() && app.split(' ').size <= 3 -> Open(app)
+                        mediaPlaying && !named -> Ignore
                         t.split(Regex("\\s+")).size >= 2 -> Task(text.trim())
                         else -> Ignore
                     }
@@ -143,7 +145,7 @@ object VoiceSession {
     private suspend fun handle(ctx: Context, heard: String, inSession: Boolean) {
         val line = if (inSession) {
             if (!active) return
-            SessionCommand.afterWake(heard) ?: heard
+            heard
         } else {
             val after = SessionCommand.afterWake(heard)
                 ?: return show(ctx, "Suna: \"$heard\" (Hey Jarvis nahi mila)")
@@ -155,7 +157,9 @@ object VoiceSession {
         show(ctx, "Suna: $line")
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         // The words that woke JARVIS were meant for it, whatever is playing.
-        val command = SessionCommand.parse(line, inSession && audio.isMusicActive)
+        // "Hey Jarvis ..." or "Jarvis ..." is meant for JARVIS whatever is playing.
+        val afterName = if (inSession) SessionCommand.afterWake(line) else null
+        val command = SessionCommand.parse(afterName ?: line, inSession && afterName == null && audio.isMusicActive)
         if (command == SessionCommand.Ignore) return
         if (command == SessionCommand.Off) {
             active = false
@@ -174,7 +178,7 @@ object VoiceSession {
             SessionCommand.Back -> onMain { svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
             SessionCommand.Home -> onMain { svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
             SessionCommand.Stop -> stopTask(ctx)
-            is SessionCommand.Open -> if (!launchApp(svc, command.app)) startTask(ctx, line)
+            is SessionCommand.Open -> if (!launchApp(svc, command.app)) startTask(ctx, afterName ?: line)
             is SessionCommand.Task -> startTask(ctx, command.goal)
             else -> Unit
         }
@@ -183,8 +187,12 @@ object VoiceSession {
     private suspend fun startTask(ctx: Context, goal: String) {
         val routes = ModelPlan.routes(ctx).map { it.second }
         if (routes.isEmpty()) return fail(ctx, "AI model set nahi. Jarvis ek baar kholo, phir Home dabao.")
+        // A new command replaces the one still running.
+        stopTask(ctx)
+        var waited = 0
+        while (NativeOperator.isRunning() && waited++ < 30) delay(100)
         if (NativeOperator.isRunning() || WorkflowRunner.isRunning() || DemoRecorder.active) {
-            return fail(ctx, "Pichla kaam chal raha hai. 'stop' bolo.")
+            return fail(ctx, "Pichla kaam abhi band nahi hua. Dobara bolo.")
         }
         val dao = AutonomyTaskDatabase.get(ctx).tasks()
         val id = "voice-" + UUID.randomUUID().toString().replace("-", "").take(24)

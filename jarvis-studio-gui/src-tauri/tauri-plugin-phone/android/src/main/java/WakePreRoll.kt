@@ -43,6 +43,8 @@ class CommandCapture(
     private val sampleRate: Int,
     /** A line in an active session: speech has already begun, and a short pause ends it. */
     val inSession: Boolean = false,
+    /** The longest wait for a pause. A game or a video never pauses, so it is short then. */
+    private val maxMs: Long = MAX_MS,
 ) {
     companion object {
         /** The model fires before "Jarvis" has ended; loud audio this soon is its tail. */
@@ -94,8 +96,8 @@ class CommandCapture(
             lastLoudMs = ms
             speech = true
         }
-        val silence = if (inSession) 800L else if (resumed) LONG_SILENCE_MS else SILENCE_MS
-        return ms >= MAX_MS || size == buf.size ||
+        val silence = if (inSession) 600L else if (resumed) LONG_SILENCE_MS else SILENCE_MS
+        return ms >= maxMs || size == buf.size ||
             if (speech) ms - lastLoudMs >= silence else ms >= NO_SPEECH_MS
     }
 

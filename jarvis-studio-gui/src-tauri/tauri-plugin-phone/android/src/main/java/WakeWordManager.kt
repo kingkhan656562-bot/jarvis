@@ -95,11 +95,18 @@ class WakeWordManager(
 
     @Synchronized
     private fun beginCapture() {
-        capture = CommandCapture(ring.snapshot(), SAMPLE_RATE)
+        capture = CommandCapture(
+            ring.snapshot(),
+            SAMPLE_RATE,
+            maxMs = if (mediaPlaying()) 4_000L else CommandCapture.MAX_MS,
+        )
         noise.hold()
     }
 
     private var loudRun = 0
+
+    private fun mediaPlaying() =
+        (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).isMusicActive
 
     /** In an active session two loud chunks start a line, keeping the last half second. */
     @Synchronized
@@ -109,7 +116,7 @@ class WakeWordManager(
         loudRun = 0
         val all = ring.snapshot()
         val seed = all.copyOfRange(maxOf(0, all.size - SAMPLE_RATE / 2), all.size)
-        capture = CommandCapture(seed, SAMPLE_RATE, inSession = true)
+        capture = CommandCapture(seed, SAMPLE_RATE, inSession = true, maxMs = if (mediaPlaying()) 3_500L else 6_000L)
         noise.hold()
     }
 
