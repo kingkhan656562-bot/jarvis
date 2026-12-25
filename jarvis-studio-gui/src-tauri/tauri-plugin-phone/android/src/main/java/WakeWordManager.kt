@@ -98,7 +98,7 @@ class WakeWordManager(
         capture = CommandCapture(
             ring.snapshot(),
             SAMPLE_RATE,
-            maxMs = if (mediaPlaying()) 4_000L else CommandCapture.MAX_MS,
+            maxMs = if (mediaPlaying()) 12_000L else CommandCapture.MAX_MS,
         )
         noise.hold()
     }
@@ -116,7 +116,7 @@ class WakeWordManager(
         loudRun = 0
         val all = ring.snapshot()
         val seed = all.copyOfRange(maxOf(0, all.size - SAMPLE_RATE / 2), all.size)
-        capture = CommandCapture(seed, SAMPLE_RATE, inSession = true, maxMs = if (mediaPlaying()) 3_500L else 6_000L)
+        capture = CommandCapture(seed, SAMPLE_RATE, inSession = true, maxMs = if (mediaPlaying()) 10_000L else 15_000L)
         noise.hold()
     }
 
