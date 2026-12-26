@@ -634,6 +634,10 @@ object Decisions {
         sweep(ctx, System.currentTimeMillis())
         dao.insert(row)
         post(ctx, row)
+        // The question is only a notification: say so on whatever screen is showing.
+        withContext(kotlinx.coroutines.Dispatchers.Main) {
+            android.widget.Toast.makeText(ctx, "Notification mein Allow dabao", android.widget.Toast.LENGTH_LONG).show()
+        }
         try {
             while (System.currentTimeMillis() < row.expiresAtMs && !stopped()) {
                 val d = dao.get(row.id) ?: return OperatorAnswer.NoAnswer
