@@ -67,11 +67,6 @@
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Lets PhoneSpeech see the phone's speech recogniser. -->
-    <queries>
-        <intent><action android:name="android.speech.RecognitionService" /></intent>
-    </queries>
-
     <application>
         <!-- An approval notification's Send / Cancel (Decisions.kt): an activity so Android
              unlocks the phone first; no UI, it finishes once the answer is handled. -->
