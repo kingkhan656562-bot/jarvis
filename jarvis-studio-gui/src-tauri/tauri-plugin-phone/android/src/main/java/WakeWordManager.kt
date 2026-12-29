@@ -72,6 +72,9 @@ class WakeWordManager(
                 .getInt(KEY_SENSITIVITY, WakeSensitivity.DEFAULT_LEVEL),
         )
         private const val COOLDOWN_MS = 3_000L
+        /** In a session, quieter than this is the room, not a command (live 2026-12-29:
+         *  a floor near zero let hiss start line after line and drain the STT quota). */
+        private const val SESSION_MIN_RMS = 0.02f
         /** 3 s of history: "Hey Jarvis" plus room for a slow speaker. */
         private const val PRE_ROLL_SAMPLES = SAMPLE_RATE * 3
 
@@ -115,7 +118,7 @@ class WakeWordManager(
     /** In an active session two loud chunks start a line, keeping the last half second. */
     @Synchronized
     private fun maybeBeginLine(loud: Boolean) {
-        loudRun = if (loud) loudRun + 1 else 0
+        loudRun = if (loud && noise.lastRms > SESSION_MIN_RMS) loudRun + 1 else 0
         if (capture != null || loudRun < 2 || System.currentTimeMillis() < VoiceSession.deafUntil) return
         loudRun = 0
         val all = ring.snapshot()
@@ -142,7 +145,8 @@ class WakeWordManager(
     @Synchronized
     private fun advanceCapture(chunk: ShortArray?, loud: Boolean, force: Boolean): CommandCapture? {
         val c = capture ?: return null
-        val done = (chunk != null && c.add(chunk, loud)) || force
+        val voiced = loud && (!c.inSession || noise.lastRms > SESSION_MIN_RMS)
+        val done = (chunk != null && c.add(chunk, voiced)) || force
         if (!done) return null
         capture = null
         noise.release()

@@ -138,10 +138,14 @@ object VoiceSession {
         scope.launch {
             inOrder.withLock {
                 try {
-                    DebugPanel.log("4. Groq ko bhej raha hun")
+                    DebugPanel.log("4. Samajh raha hun")
                     val start = System.currentTimeMillis()
-                    val heard = transcribe(app, audio)
-                    DebugPanel.log("5. ${(System.currentTimeMillis() - start) / 1000}s mein suna: \"$heard\"")
+                    val local = PhoneSpeech.transcribe(app, audio)
+                    var heard = local ?: transcribe(app, audio)
+                    // Given noise, Whisper repeats its own prompt back.
+                    if (heard.contains("ek voice command hai", ignoreCase = true)) heard = ""
+                    val by = if (local != null) "PHONE (free)" else "Groq"
+                    DebugPanel.log("5. $by ${(System.currentTimeMillis() - start) / 1000}s: \"$heard\"")
                     handle(app, heard, inSession)
                 } catch (e: Exception) {
                     Log.w(TAG, "command failed: ${e.message}")
