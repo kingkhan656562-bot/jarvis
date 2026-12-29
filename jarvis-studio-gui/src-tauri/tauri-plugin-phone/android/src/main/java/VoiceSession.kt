@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.util.Log
-import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -139,7 +138,11 @@ object VoiceSession {
         scope.launch {
             inOrder.withLock {
                 try {
-                    handle(app, transcribe(app, audio), inSession)
+                    DebugPanel.log("4. Groq ko bhej raha hun")
+                    val start = System.currentTimeMillis()
+                    val heard = transcribe(app, audio)
+                    DebugPanel.log("5. ${(System.currentTimeMillis() - start) / 1000}s mein suna: \"$heard\"")
+                    handle(app, heard, inSession)
                 } catch (e: Exception) {
                     Log.w(TAG, "command failed: ${e.message}")
                     show(app, "Jarvis error: ${e.message}")
@@ -167,6 +170,7 @@ object VoiceSession {
         // "Hey Jarvis ..." or "Jarvis ..." is meant for JARVIS whatever is playing.
         val afterName = if (inSession) SessionCommand.afterWake(line) else null
         val command = SessionCommand.parse(afterName ?: line, inSession && afterName == null && audio.isMusicActive)
+        DebugPanel.log("6. Samjha: ${command.javaClass.simpleName}")
         if (command == SessionCommand.Ignore) return
         if (command == SessionCommand.Off) {
             active = false
@@ -221,6 +225,7 @@ object VoiceSession {
         val error = NativeOperator.start(
             ctx, dao, id, goal, preAuthorizedR2 = false, goalRisk = risk, routes = routes, stayInApp = true,
         )
+        DebugPanel.log(if (error == null) "7. Kaam shuru kiya" else "7. Kaam shuru nahi hua: $error")
         if (error != null) {
             dao.finishWithoutSuccess(id, "failed", "operator_busy", System.currentTimeMillis())
             fail()
@@ -291,8 +296,8 @@ object VoiceSession {
     }
 
     /** What was heard, or why nothing happened, on whatever screen is showing. */
-    private fun show(ctx: Context, text: String) = onMain {
-        Toast.makeText(ctx, text.take(120), Toast.LENGTH_SHORT).show()
+    private fun show(ctx: Context, text: String) {
+        DebugPanel.log(text)
     }
 
     private fun tone(kind: Int) {

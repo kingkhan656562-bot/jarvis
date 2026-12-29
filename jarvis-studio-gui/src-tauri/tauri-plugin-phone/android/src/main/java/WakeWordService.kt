@@ -303,6 +303,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         android.util.Log.i(TAG, "onDestroy")
+        DebugPanel.log("Sunna BAND ho gaya (service ruki)")
         recycleHandler.removeCallbacks(recycleRunnable)
         manager?.release()
         manager = null

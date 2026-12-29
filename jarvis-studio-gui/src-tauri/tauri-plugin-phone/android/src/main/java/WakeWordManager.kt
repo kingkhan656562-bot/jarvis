@@ -101,9 +101,13 @@ class WakeWordManager(
             maxMs = if (mediaPlaying()) 12_000L else CommandCapture.MAX_MS,
         )
         noise.hold()
+        DebugPanel.log("2. Hey Jarvis suna, record kar raha hun")
     }
 
     private var loudRun = 0
+    private var beat = 0
+    private var peakRms = 0f
+    private var peakScore = 0f
 
     private fun mediaPlaying() =
         (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).isMusicActive
@@ -118,6 +122,20 @@ class WakeWordManager(
         val seed = all.copyOfRange(maxOf(0, all.size - SAMPLE_RATE / 2), all.size)
         capture = CommandCapture(seed, SAMPLE_RATE, inSession = true, maxMs = if (mediaPlaying()) 10_000L else 15_000L)
         noise.hold()
+        DebugPanel.log("2. Awaaz aayi, record kar raha hun")
+    }
+
+    /** Every 2 s: is the microphone delivering sound, and how close was the wake word. */
+    private fun heartbeat() {
+        peakRms = maxOf(peakRms, noise.lastRms)
+        if (++beat < 25) return
+        DebugPanel.status(
+            "mic=%.4f shor=%.4f ".format(peakRms, noise.floor) +
+                if (VoiceSession.active) "ACTIVE" else "wake=%.2f/%.2f".format(peakScore, threshold(context)),
+        )
+        beat = 0
+        peakRms = 0f
+        peakScore = 0f
     }
 
     /** Feed the capture; the finished one once its command is over (or [force]d by stop). */
@@ -132,6 +150,7 @@ class WakeWordManager(
             TAG,
             "command end speech=${c.speech} rms=${"%.4f".format(noise.lastRms)} floor=${"%.4f".format(noise.floor)}",
         )
+        DebugPanel.log("3. Record khatam, ${c.audio().size / SAMPLE_RATE}s, awaaz=${if (c.speech) "haan" else "nahi"}")
         return c
     }
 
@@ -170,6 +189,7 @@ class WakeWordManager(
                             ring.write(chunk)
                             val now = System.currentTimeMillis()
                             val loud = noise.loud(chunk)
+                            heartbeat()
                             advanceCapture(chunk, loud, force = false)?.let { c ->
                                 withContext(Dispatchers.Main) { onClip(c.audio(), c.inSession) }
                             }
@@ -183,6 +203,7 @@ class WakeWordManager(
                                 android.util.Log.w(TAG, "inference failed: ${e.message}")
                                 return@collect
                             }
+                            peakScore = maxOf(peakScore, score)
                             if (score > threshold(context) && now - lastFire >= COOLDOWN_MS && !capturing) {
                                 lastFire = now
                                 android.util.Log.i(TAG, "DETECTION score=${"%.3f".format(score)}")
@@ -193,11 +214,13 @@ class WakeWordManager(
                     } catch (e: Exception) {
                         if (!isActive) break
                         android.util.Log.w(TAG, "microphone hiccup: ${e.message}")
+                        DebugPanel.log("MIC ERROR: ${e.message}")
                     }
                     delay(500L)
                 }
             }
             android.util.Log.i(TAG, "listening")
+            DebugPanel.log("1. Sunna shuru")
             true
         } catch (e: Exception) {
             lastError = e.message ?: e.javaClass.simpleName
