@@ -62,6 +62,9 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     // SAF tree navigation for the user-granted read-only folder (read_file/list_directory).
     implementation("androidx.documentfile:documentfile:1.0.1")
+    // Offline speech to text for short voice commands (OfflineSpeech.kt).
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
+    implementation("com.alphacephei:vosk-android:0.3.47")
     // Network-ADB client for controlling the user's Android TV (TvAdb.kt). Hand-rolling
     // the ADB wire protocol + RSA auth is the alternative.
     implementation("dev.mobile:dadb:2.0.0")

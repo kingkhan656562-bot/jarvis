@@ -997,6 +997,8 @@ internal fun launchApp(context: Context, name: String, fresh: Boolean = false): 
     fun find(apps: List<LauncherApps.App>) =
         apps.firstOrNull { it.label.lowercase() == target }
             ?: apps.firstOrNull { it.label.lowercase().contains(target) }
+            // A recogniser may split a name: "you tube".
+            ?: apps.firstOrNull { it.label.lowercase().replace(" ", "") == target.replace(" ", "") }
             ?: apps.firstOrNull { it.packageName.lowercase().contains(target) || it.className.lowercase().contains(target) }
     val cached = find(LauncherApps.all(context))
     fun start(app: LauncherApps.App): Boolean = try {

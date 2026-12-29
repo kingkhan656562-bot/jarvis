@@ -120,6 +120,8 @@ object VoiceSession {
     private val inOrder = Mutex()
 
     fun prepare(ctx: Context) {
+        val app = ctx.applicationContext
+        scope.launch { OfflineSpeech.load(app) }
         if (tts == null) {
             tts = TextToSpeech(ctx.applicationContext) { ttsReady = it == TextToSpeech.SUCCESS }
         }
@@ -138,10 +140,10 @@ object VoiceSession {
         scope.launch {
             inOrder.withLock {
                 try {
-                    DebugPanel.log("4. Groq ko bhej raha hun")
+                    DebugPanel.log("4. Samajh raha hun")
                     val start = System.currentTimeMillis()
-                    val heard = transcribe(app, audio)
-                    DebugPanel.log("5. ${(System.currentTimeMillis() - start) / 1000}s mein suna: \"$heard\"")
+                    val (heard, by) = recognise(app, audio, inSession)
+                    DebugPanel.log("5. $by ${(System.currentTimeMillis() - start) / 1000}s: \"$heard\"")
                     handle(app, heard, inSession)
                 } catch (e: Exception) {
                     Log.w(TAG, "command failed: ${e.message}")
@@ -149,6 +151,29 @@ object VoiceSession {
                     fail()
                 }
             }
+        }
+    }
+
+    /**
+     * The phone first. Only a line it can't act on by itself (a message, a call: names need
+     * the better ear) goes to Groq, and the phone's text stands when Groq refuses.
+     */
+    private fun recognise(ctx: Context, audio: ShortArray, inSession: Boolean): Pair<String, String> {
+        val local = OfflineSpeech.transcribe(ctx, audio) ?: return transcribe(ctx, audio) to "Groq"
+        val free = local to "PHONE (free)"
+        val named = SessionCommand.afterWake(local)
+        val words = local.split(' ').count { it.isNotEmpty() }
+        // The wake model already heard "Hey Jarvis"; a short clip it spells oddly is just that.
+        if (!inSession && named == null && words in 1..3) return "hey jarvis" to "PHONE (free)"
+        val line = named ?: local
+        val command = SessionCommand.parse(line, false)
+        val simple = command !is SessionCommand.Task && command != SessionCommand.Ignore
+        if (simple || line.split(' ').count { it.isNotEmpty() } < 2) return free
+        return try {
+            transcribe(ctx, audio) to "Groq"
+        } catch (e: Exception) {
+            DebugPanel.log("Groq nahi chala: ${e.message}")
+            free
         }
     }
 

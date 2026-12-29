@@ -19,6 +19,13 @@ jobs:
       - name: Install packages
         working-directory: jarvis-studio-gui
         run: npm ci
+      - name: Add the offline speech model
+        run: |
+          curl -fsSL -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip
+          unzip -q model.zip
+          assets=jarvis-studio-gui/src-tauri/tauri-plugin-phone/android/src/main/assets
+          mkdir -p $assets
+          mv vosk-model-small-en-in-0.4 $assets/vosk-en-in
       - name: Build APK
         working-directory: jarvis-studio-gui
         env:
